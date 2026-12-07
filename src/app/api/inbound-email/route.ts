@@ -121,9 +121,10 @@ export async function POST(request: Request) {
       console.warn("Inbound KA reply unmatched", { adId: reply.adId, subject });
       return NextResponse.json({ ok: true, kind: "unmatched", adId: reply.adId });
     }
+    // No Telegram: the Kleinanzeigen app already notifies Max on his phone.
     return recordReply({
       supabase,
-      notifier,
+      notifier: null,
       request,
       listing,
       senderName: reply.senderName,
