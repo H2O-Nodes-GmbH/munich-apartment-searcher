@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { appPipelineUrl } from "@/lib/appUrl";
 import {
   extractReplyBody,
   findListingForEmail,
@@ -17,8 +16,6 @@ import {
 import {
   createNotifierFromEnv,
   formatForwardingCodeMessage,
-  formatReplyMessage,
-  type Notifier,
 } from "@/lib/notifications";
 import { stageLabel } from "@/lib/pipeline";
 import { getServiceSupabase } from "@/lib/supabase/server";
@@ -121,11 +118,9 @@ export async function POST(request: Request) {
       console.warn("Inbound KA reply unmatched", { adId: reply.adId, subject });
       return NextResponse.json({ ok: true, kind: "unmatched", adId: reply.adId });
     }
-    // No Telegram: the Kleinanzeigen app already notifies Max on his phone.
+    // No Telegram: Max gets Kleinanzeigen replies on his phone app.
     return recordReply({
       supabase,
-      notifier: null,
-      request,
       listing,
       senderName: reply.senderName,
       message: reply.message,
@@ -141,10 +136,9 @@ export async function POST(request: Request) {
       allowPostcodeOnly: true,
     });
     if (listing) {
+      // No Telegram: agency replies show up in Gmail.
       return recordReply({
         supabase,
-        notifier,
-        request,
         listing,
         senderName: fromName ?? from,
         message: extractReplyBody(text),
@@ -190,8 +184,6 @@ async function recordConfirmedSend(
 
 async function recordReply(input: {
   supabase: SupabaseClient;
-  notifier: Notifier | null;
-  request: Request;
   listing: MatchedListing;
   senderName: string | null;
   message: string | null;
@@ -222,23 +214,6 @@ async function recordReply(input: {
       ? [{ listing_id: listing.id, kind: "stage", detail: stageLabel("replied") }]
       : []),
   ]);
-
-  try {
-    await input.notifier?.notifyMessage(
-      formatReplyMessage({
-        senderName: input.senderName,
-        listingTitle: listing.title,
-        listingUrl: listing.url,
-        message: input.message,
-        stageNote: advance
-          ? `Moved to ${stageLabel("replied")}`
-          : `Stage: ${stageLabel(listing.status)}`,
-        crmUrl: appPipelineUrl(input.request),
-      }),
-    );
-  } catch (err) {
-    console.error("Failed to send reply notification:", err);
-  }
 
   console.info("Inbound reply recorded", { listingId: listing.id, advanced: advance });
   return NextResponse.json({
