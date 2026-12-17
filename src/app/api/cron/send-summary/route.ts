@@ -31,9 +31,19 @@ function isElevenAmBerlin(now: Date): boolean {
 }
 
 /**
+ * While auto-send is paused (SEND_PAUSE_UNTIL), the digest is skipped since
+ * nothing gets sent. Set SEND_SUMMARY_WHILE_PAUSED=1 to keep it anyway.
+ * It comes back on its own once the pause ends.
+ */
+function shouldSkipBecausePaused(now: Date): boolean {
+  if (process.env.SEND_SUMMARY_WHILE_PAUSED?.trim() === "1") return false;
+  return isSendPaused(now).paused;
+}
+
+/**
  * Daily Telegram digest of landlord messages sent in the last 24 hours.
  * Auth: Authorization: Bearer <CRON_SECRET>
- * Manual: ?force=1
+ * Manual: ?force=1 (sends even while paused)
  */
 export async function GET(request: Request) {
   if (!isAuthorized(request)) {
@@ -49,6 +59,14 @@ export async function GET(request: Request) {
       ok: true,
       skipped: true,
       reason: "Not 11am Europe/Berlin",
+    });
+  }
+
+  if (!force && shouldSkipBecausePaused(now)) {
+    return NextResponse.json({
+      ok: true,
+      skipped: true,
+      reason: "Auto-send is paused",
     });
   }
 
